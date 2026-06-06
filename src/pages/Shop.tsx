@@ -4,6 +4,13 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, Search, Star, ChevronRight } from 'lucide-react';
 import { Store, StoreCategory } from '../data/storesData';
 import { fetchStoresByCategory, isStoreOpen } from '../services/storeService';
+import { haversineDistanceKm, estimateTravelTimeMinutes } from '../utils/geoUtils';
+
+// Store enriched with live distance + travel-time relative to the user's location
+interface StoreWithDistance extends Store {
+  computedDistanceKm: number | null;
+  computedTravelMinutes: number | null;
+}
 
 // Skeleton Card Component - Uber/Bolt style animated placeholder
 const StoreSkeletonCard: React.FC<{ index: number }> = ({ index }) => (
@@ -43,9 +50,31 @@ export const Shop: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   
   // Get category from navigation state, default to 'food'
   const category: StoreCategory = (location.state?.category as StoreCategory) || 'food';
+
+  // Request the user's current GPS location and keep it updated as they move
+  useEffect(() => {
+    if (!('geolocation' in navigator)) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        setUserLocation({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude
+        });
+      },
+      (error) => {
+        console.error('Error getting user location:', error);
+        setUserLocation(null);
+      },
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
 
   // Fetch stores from Firestore
   useEffect(() => {
@@ -92,14 +121,43 @@ export const Shop: React.FC = () => {
     }
   };
 
-  const filteredStores = useMemo(() => {
-    if (!searchQuery.trim()) {
-      return stores;
-    }
-    return stores.filter(store =>
-      store.storeName.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }, [searchQuery, stores]);
+  const filteredStores = useMemo<StoreWithDistance[]>(() => {
+    // Filter by search query first
+    const base = !searchQuery.trim()
+      ? stores
+      : stores.filter(store =>
+          store.storeName.toLowerCase().includes(searchQuery.toLowerCase())
+        );
+
+    // Enrich each store with distance + travel-time relative to the user
+    const enriched: StoreWithDistance[] = base.map(store => {
+      if (
+        userLocation &&
+        typeof store.location?.lat === 'number' &&
+        typeof store.location?.lng === 'number'
+      ) {
+        const distanceKm = haversineDistanceKm(
+          userLocation.lat,
+          userLocation.lng,
+          store.location.lat,
+          store.location.lng
+        );
+        return {
+          ...store,
+          computedDistanceKm: distanceKm,
+          computedTravelMinutes: estimateTravelTimeMinutes(distanceKm)
+        };
+      }
+      return { ...store, computedDistanceKm: null, computedTravelMinutes: null };
+    });
+
+    // Sort by nearest distance first (stores without a distance go last)
+    return enriched.sort((a, b) => {
+      if (a.computedDistanceKm === null) return 1;
+      if (b.computedDistanceKm === null) return -1;
+      return a.computedDistanceKm - b.computedDistanceKm;
+    });
+  }, [searchQuery, stores, userLocation]);
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -274,7 +332,11 @@ export const Shop: React.FC = () => {
                       <div className="flex items-center space-x-4 text-sm text-gray-600 mb-2">
                         <div className="flex items-center space-x-1">
                           <span>📍</span>
-                          <span>{store.distance_km ? `${store.distance_km.toFixed(1)} km` : '-- km'}</span>
+                          <span>
+                            {store.computedDistanceKm !== null
+                              ? `${store.computedDistanceKm.toFixed(1)} km away`
+                              : 'Distance unavailable'}
+                          </span>
                         </div>
                         {store.rating && (
                           <div className="flex items-center space-x-1">
@@ -284,9 +346,13 @@ export const Shop: React.FC = () => {
                         )}
                       </div>
 
-                      {/* Delivery Time or Closed Status */}
+                      {/* Travel Time or Closed Status */}
                       {isOpen ? (
-                        <p className="text-sm text-gray-600">{store.delivery_time || '-- min'}</p>
+                        <p className="text-sm text-gray-600">
+                          {store.computedTravelMinutes !== null
+                            ? `${store.computedTravelMinutes} min`
+                            : (store.delivery_time || '-- min')}
+                        </p>
                       ) : (
                         <p className="text-sm text-red-600">
                           {nextOpenTime ? `Opens ${nextOpenTime}` : 'Currently closed'}

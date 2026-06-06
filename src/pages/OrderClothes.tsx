@@ -254,9 +254,16 @@ export const OrderClothes: React.FC = () => {
                     {product.name}
                   </h3>
                   <div className="flex items-center justify-between">
-                    <span className="text-blue-600 font-bold text-sm">
-                      K{product.price}
-                    </span>
+                    <div className="flex items-center space-x-1.5 min-w-0">
+                      <span className="text-blue-600 font-bold text-sm">
+                        K{product.price}
+                      </span>
+                      {product.unit && (
+                        <span className="text-[11px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full truncate">
+                          {product.unit}
+                        </span>
+                      )}
+                    </div>
                     {!isAdded ? (
                       <button
                         onClick={() => handleAddToCart(product)}
