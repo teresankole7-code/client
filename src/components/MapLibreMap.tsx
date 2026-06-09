@@ -293,7 +293,7 @@ const createEtaBubble = (eta: number): HTMLElement => {
     <div class="marker-animate-in" style="
       width: 56px;
       height: 56px;
-      background: #1E7A46;
+      background: #5B2EFF;
       border: 3px solid white;
       border-radius: 50%;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);

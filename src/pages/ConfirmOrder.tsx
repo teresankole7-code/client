@@ -492,22 +492,6 @@ export const ConfirmOrder: React.FC<ConfirmOrderProps> = ({
       </AnimatePresence>
 
       <motion.div
-        className="absolute top-24 left-1/2 transform -translate-x-1/2 z-10"
-        initial={{ scale: 0, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ delay: 0.3 }}
-      >
-        <div className="bg-[#5B2EFF] text-white px-6 py-3 rounded-full shadow-lg">
-          <div className="text-center">
-            <div className="text-2xl font-bold">
-              {isRide ? rideData?.eta?.replace(' min', '') || '2' : '2'}
-            </div>
-            <div className="text-sm">min</div>
-          </div>
-        </div>
-      </motion.div>
-
-      <motion.div
         className="fixed bottom-0 left-0 right-0 bg-white rounded-t-3xl shadow-2xl z-20 max-h-[80vh] flex flex-col"
         initial={{ y: 200, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}

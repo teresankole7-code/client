@@ -162,7 +162,16 @@ export const LiveTrackingPage: React.FC = () => {
     const unsubscribe = onSnapshot(orderRef, (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.data() as OrderData;
-        setOrderData({ ...data, id: orderId });
+
+        // Map flat pickupLat/pickupLng → storeLocation so the store marker renders.
+        // The Firestore order document stores the store/pickup as flat fields, not a nested object.
+        const pickupLat = (data as any).pickupLat;
+        const pickupLng = (data as any).pickupLng;
+        const normalized: OrderData = { ...data, id: orderId };
+        if (!normalized.storeLocation && typeof pickupLat === 'number' && typeof pickupLng === 'number') {
+          normalized.storeLocation = { lat: pickupLat, lng: pickupLng };
+        }
+        setOrderData(normalized);
         
         // Update status text using the new format with title/subtitle
         const statusInfo = getStatusText(data.status || 'driver_assigned', data.stops);
@@ -445,7 +454,6 @@ export const LiveTrackingPage: React.FC = () => {
           driverPosition={driverLocation || undefined}
           storePosition={orderData.storeLocation || undefined}
           vehicleType={(orderData as any)?.vehicleType || driverData?.vehicle?.type || 'car'}
-          pickupEta={showRouteOverlay && etaMinutes !== null ? etaMinutes : undefined}
           arrivalTime={showRouteOverlay && etaMinutes !== null ? (getArrivalTime() || undefined) : undefined}
           fitBounds={mapMarkers.length > 1}
           className="w-full h-full"

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ShoppingCart, Plus, X, CheckCircle } from 'lucide-react';
+import { ArrowLeft, ShoppingCart, Plus, Minus } from 'lucide-react';
 import { useGlobalCart } from '../contexts/GlobalCartContext';
+import { CrossStoreModal } from '../components/CrossStoreModal';
 import { fetchStoreById, fetchProductsByStore } from '../services/storeService';
 import { Product } from '../data/storesData';
 
@@ -33,13 +34,14 @@ const ProductSkeletonCard: React.FC<{ index: number }> = ({ index }) => (
 export const OrderFoodies: React.FC = () => {
   const { storeId } = useParams<{ storeId: string }>();
   const navigate = useNavigate();
-  const { cart, addToCart, removeFromCart } = useGlobalCart();
+  const { cart, addToCart, decrementProduct, getProductCount, clearCart, blockedStoreAttempt, clearBlockedAttempt } = useGlobalCart();
 
   const [products, setProducts] = useState<Product[]>([]);
   const [storeName, setStoreName] = useState('');
   const [storeAddress, setStoreAddress] = useState('');
   const [loading, setLoading] = useState(true);
-  const [recentlyAdded, setRecentlyAdded] = useState<string | null>(null);
+  // Product the user tried to add when blocked by the cross-store guard
+  const [pendingProduct, setPendingProduct] = useState<Product | null>(null);
 
   useEffect(() => {
     const loadStoreData = async () => {
@@ -77,30 +79,42 @@ export const OrderFoodies: React.FC = () => {
   const cartCount = cart.length;
   const cartTotal = cart.reduce((sum, item) => sum + item.price, 0);
 
-  const isInCart = (productId: string) => {
-    return cart.some(item => item.id.startsWith(productId));
-  };
+  const buildCartItem = (product: Product) => ({
+    id: `${product.id}-${Date.now()}`,
+    storeId: storeId!,
+    storeName: storeName,
+    storeAddress: storeAddress,
+    category: 'food' as const,
+    name: product.name,
+    image: product.imageUrl,
+    price: product.price,
+  });
 
   const handleAddToCart = (product: Product) => {
-    addToCart({
-      id: `${product.id}-${Date.now()}`,
-      storeId: storeId!,
-      storeName: storeName,
-      storeAddress: storeAddress,
-      category: 'food',
-      name: product.name,
-      image: product.imageUrl,
-      price: product.price
-    });
-    setRecentlyAdded(product.id);
-    setTimeout(() => setRecentlyAdded(null), 500);
+    const added = addToCart(buildCartItem(product));
+    // If blocked (item from a different store), remember it to re-add after clearing
+    if (!added) setPendingProduct(product);
   };
 
-  const handleRemoveFromCart = (productId: string) => {
-    const itemToRemove = cart.find(item => item.id.startsWith(productId));
-    if (itemToRemove) {
-      removeFromCart(itemToRemove.id);
+  const handleDecrement = (productId: string) => {
+    decrementProduct(productId);
+  };
+
+  // User chose to clear the cart in the cross-store modal — clear then add the pending item
+  const handleClearAndAdd = () => {
+    clearCart();
+    clearBlockedAttempt();
+    if (pendingProduct) {
+      const product = pendingProduct;
+      setPendingProduct(null);
+      // Defer so the cleared cart state is applied before re-adding
+      setTimeout(() => addToCart(buildCartItem(product)), 0);
     }
+  };
+
+  const handleCancelBlocked = () => {
+    clearBlockedAttempt();
+    setPendingProduct(null);
   };
 
   const handleCompleteOrder = () => {

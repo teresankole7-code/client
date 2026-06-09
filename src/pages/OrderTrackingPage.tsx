@@ -228,7 +228,16 @@ export const OrderTrackingPage: React.FC = () => {
         navigate('/live-tracking', {
           state: {
             orderId,
-            orderData: { ...orderData, id: orderId },
+            orderData: {
+              ...orderData,
+              id: orderId,
+              // Carry store/pickup location so the store marker renders immediately.
+              // Firestore stores it as flat pickupLat/pickupLng fields.
+              storeLocation: (orderData as any).storeLocation
+                || ((orderData as any).pickupLat && (orderData as any).pickupLng
+                  ? { lat: (orderData as any).pickupLat, lng: (orderData as any).pickupLng }
+                  : undefined),
+            },
           },
           replace: true,
         });

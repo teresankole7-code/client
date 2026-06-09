@@ -198,7 +198,13 @@ export const DriverComing: React.FC<DriverComingProps> = ({
       // DO NOT query drivers collection directly - driver info must come from order document
 
       // Helper: ensure the RTDB GPS listener is running for the animated vehicle + polyline trimming
-      const driverIdForGps = ((order as any).driverSnapshot?.uid || (order as any).driverSnapshot?.id || (order as any).driver?.id);
+      // The order document has a flat `driverId` field — use it first. driverSnapshot has no uid.
+      const driverIdForGps = (
+        (order as any).driverId ||
+        (order as any).driverSnapshot?.uid ||
+        (order as any).driverSnapshot?.id ||
+        (order as any).driver?.id
+      );
       const ensureGpsListener = () => {
         if (driverIdForGps && !gpsListenerRef.current) {
           gpsListenerRef.current = listenToDriverLocation(driverIdForGps, (driverLoc) => {
@@ -369,22 +375,13 @@ export const DriverComing: React.FC<DriverComingProps> = ({
     }
   }, [driverInfo?.location]);
 
-  // Build map markers - pickup, dropoff, driver, and stops
+  // Build map markers - stops only.
+  // No pickup bubble at the polyline start — the animated vehicle marks that position.
+  // The dropoff/destination diamond marker is intentionally NOT rendered during
+  // accepted/started/arrived/completed — only the animated vehicle and route line show.
   const mapMarkers = useMemo((): MapMarker[] => {
     const markers: MapMarker[] = [];
-    const dropCoords = orderData?.destinationCoords || firestoreRideData?.dropoff;
 
-    // No pickup bubble at the polyline start — the animated vehicle marks that position
-
-    if (dropCoords?.lat && dropCoords?.lng) {
-      markers.push({
-        id: 'dropoff',
-        type: 'dropoff',
-        lat: dropCoords.lat,
-        lng: dropCoords.lng
-      });
-    }
-    
     // Add stop markers
     const stops = finalStops || [];
     stops.forEach((stop: any, index: number) => {
@@ -400,7 +397,7 @@ export const DriverComing: React.FC<DriverComingProps> = ({
     });
     
     return markers;
-  }, [orderData, firestoreRideData, finalStops]);
+  }, [finalStops]);
 
   // Calculate ETA and arrival time
   const getArrivalTime = useCallback(() => {
@@ -420,6 +417,7 @@ export const DriverComing: React.FC<DriverComingProps> = ({
     const match = statusText.match(/(\d+)\s*min/);
     return match ? parseInt(match[1]) : undefined;
   }, [statusText]);
+  void getEtaMinutes;
 
   return (
     <div className="min-h-screen relative overflow-hidden">
@@ -434,7 +432,6 @@ export const DriverComing: React.FC<DriverComingProps> = ({
           driverPosition={driverLocation || undefined}
           vehicleType={(firestoreRideData as any)?.vehicleType || (firestoreRideData as any)?.deliveryMode?.type || (orderData as any)?.deliveryMode?.type || 'car'}
           polyline={showRouteOverlay ? (trimmedPolyline ?? undefined) : undefined}
-          pickupEta={showRouteOverlay ? getEtaMinutes() : undefined}
           arrivalTime={showRouteOverlay ? (getArrivalTime() || undefined) : undefined}
           fitBounds={mapMarkers.length > 1}
           className="w-full h-full"
